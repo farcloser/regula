@@ -330,6 +330,19 @@ The decided merge model, enforced by the repository settings and the `limen:main
   moves, as a reviewed change to the canonical seed, while the actions the workflows call
   keep being bumped like any dependency.
 
+  <a id="the-floor"></a>
+  **The floor.** The release of a platform that a leg of the matrix runs is the oldest one
+  we support: nothing is built, tested or supported below it. On macOS that is macOS 15, the
+  `macos-15` leg. On Windows it is Windows 11 and Windows Server 2025
+  ([Windows](./windows.md)). A build sets its deployment target to the floor, by name:
+  `MACOSX_DEPLOYMENT_TARGET` for what a C, Objective-C or Swift compiler builds, the `-macos`
+  linker flag for a Go program that Go's own linker links, `LSMinimumSystemVersion` in a
+  bundle. It is never left to the toolchain's default, which is a choice of the compiler, of
+  the linker or of the SDK and not of ours: a binary stamped for an older macOS promises a
+  platform no lane has run. A project that needs a later release, for an API or an SDK that
+  only that release has, runs its macOS leg there and gives that release as its requirement
+  in its README.
+
   <a id="fuzz"></a>
   **Fuzz.** The shared lanes carry a `fuzz` job: one linux leg running `just do test go
   fuzz`, a short coverage-guided fuzz of every `Fuzz*` target ([recipes](./recipes.md)).
