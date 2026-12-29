@@ -1,4 +1,4 @@
-# Testing — Go
+# Testing in Go
 
 The Go form of [testing](./testing.md). That chapter says what a test is for and what a
 package's tests establish; this one says where each of those lives in a Go repository, and
@@ -6,7 +6,7 @@ which tool holds it.
 
 In short:
 
-- **Four test files a package, one per outcome**, so a reader finds the contract without
+- **Four test files a package, one per kind of test**, so a reader finds the contract without
   reading the suite ([the files](#the-files)).
 - **A test is in `package foo_test`.** The lint baseline holds it there, with every test
   linter on ([what the lint enforces](#what-the-lint-enforces)).
@@ -23,7 +23,7 @@ The cases that set the rules are beside the rules, in [testing](./testing.md), e
 
 ## The files
 
-A package's tests are four files, one per outcome:
+A package's tests are four files, one per kind of test:
 
 | File | Holds |
 |---|---|
@@ -36,9 +36,14 @@ A hand-written case remains where no walk reaches, with a comment saying which: 
 path (a device name, a path past `MAX_PATH`), a contract across processes, a crash inside a
 window. An example stays when it catches what a property cannot.
 
+The contract's author reads the public surface as `go doc -all` prints it, and nothing of
+the implementation
+([a test holds the code to its contract](./testing.md#a-test-holds-the-code-to-its-contract-never-to-itself)).
+
 ## What the lint enforces
 
-The baseline enables every test linter golangci-lint ships; none is in its disable list
+The baseline enables every test linter golangci-lint ships, but for the two that serve a
+framework we do not take, ginkgolinter and testifylint
 ([one lint baseline](./linting-go.md#one-lint-baseline-per-project-carve-outs-lint-goyaml)).
 
 | Linter | What it wants |
@@ -52,8 +57,8 @@ A `_test.go` file differs from the rest of the tree in two ways:
 
 - **Exempt there:** gocognit, goconst, gosec, varnamelen and wrapcheck. So a `#nosec` in a
   test is dead, and rejected ([silencing a finding](./linting-go.md#silencing-a-finding)).
-- **Still on:** `err113`. A dynamic error is right in a test fixture only, compared by
-  identity, and a project that wants that carve-out states it in its own `.lint-go.yaml`.
+- **Still on:** `err113`. A dynamic error is right in a test fixture only
+  ([errors in Go](./errors-go.md#where-the-linters-do-not-look)).
 
 ## The lanes
 
@@ -70,6 +75,11 @@ Each is `just do test go <lane>`, but for the benchmarks.
 - **The aggregate is the project's.** A project's `test` aggregate names `unit`, `race` and
   `cover`. The bare `just do test go` default is `unit` alone and is not an aggregate. CI's
   own `race` and `fuzz` jobs each run their lane on one leg.
+- **A generated input is declared as `_test-prepare`.** CI's `race` and `fuzz` jobs call the
+  shared recipes directly, not the aggregate. So a compile that needs a generated input (an
+  embedded build product, codegen) declares it as `_test-prepare` in the root `.justfile`:
+  every shared Go test recipe runs it first when it exists, and a project without it is
+  unchanged.
 - **A lane's verdict is gotestsum's count**, not `go test`'s status alone. A test binary
   that ends with status 0 before its tests are done is `ok` to `go test`, and the lane fails
   on the tests gotestsum saw start and never finish
@@ -82,6 +92,12 @@ Each is `just do test go <lane>`, but for the benchmarks.
   default or the machine's processors when it has fewer, under `limen guard`, which ends any
   process of the run that holds more than `TEST_GO_FUZZ_MEMORY` MiB, 2048 by default
   ([the bounds on a fuzz run](./testing.md#the-bounds-on-a-fuzz-run)).
+- **A worker the guard asked to quit leaves its goroutines' stacks.** They say what was
+  allocating, unless that goroutine was running on another thread than the one that took
+  the signal, for which Go prints "stack unavailable".
+- **A run whose output goes to a file writes to a pipe, and the guard to the file.** Go
+  writes a traceback a few bytes at a time, and to a file on a busy disk that outlasts,
+  many times over, the moment a process is given to answer.
 - **A passing test's output is hidden twice**, by `go test` without `-v` and by gotestsum's
   format. `GOTESTSUM_FORMAT=standard-verbose just do test go` shows it.
 
@@ -139,14 +155,14 @@ version floor and as `go.sum` lines. The tests lose nothing: they are black-box 
 - **The truth is exact.** `math/big` for a parser's arithmetic; `float64` accumulation for
   float32 lanes, with a budget of one float32 ulp per term on the sum of the terms'
   magnitudes.
-- **A skip names the capability.** `t.Skip` only for what the host cannot do: no
-  pseudo-terminal in the sandbox, no `SIGTERM` on Windows, no race detector on
-  windows/arm64. The message says which.
-- **The mutation score, by hand.** Single-point mutants (an operator swapped, a condition
-  negated, an integer literal incremented, `break` and `continue` exchanged) are applied one
-  at a time to the package's files, and each suite is run with `go test -run` against every
-  mutant. The result is killed over total per suite, with the survivors listed and read.
-  Before and after; a test file is removed only on it. No lane carries it yet
+- **A skip names its reason.** `t.Skip` for what the host cannot do (no pseudo-terminal in
+  the sandbox, no `SIGTERM` on Windows, no race detector on windows/arm64), or for a window
+  the test missed. The message says which.
+- **The mutation score, by hand.** Each mutant
+  ([when a test goes](./testing.md#when-a-test-goes)) is applied alone to the package's
+  files, and each suite is run with `go test -run` against it. The result is killed over
+  total per suite, with the survivors listed and read. Before and after; a test file is
+  removed only on it
   ([measuring a mutation score](./testing.md#measuring-a-mutation-score)).
 
 ### The second process, in detail
@@ -159,19 +175,7 @@ The shape needs no shell, so the Windows legs run it. It also tests a startup
 precondition's panic
 ([boundaries](./boundaries-go.md#a-precondition-the-program-must-meet-at-startup-panics-when-missed)).
 
-What it takes to get right:
-
-- **The parent synchronises on something observable**, a readiness line on the child's
-  stdout or a file's existence, never a sleep.
-- **A dying holder is killed at the moment the contract is about.** The parent kills the
-  child then, and skips, saying so, when the kill landed too late to show what the test is
-  for.
-- **A long operation runs inside a bounded wait**, so a hang fails the test instead of
-  stalling CI.
-- **A handle is closed only after the operation returned.** A `Close` under a spinning
-  `Get` unmaps the word it spins on.
-- **A peer that must wait through another's recovery is a goroutine on a second handle**,
-  checked after the main assertions. A lock protocol tested from one handle never exercises
-  the waiter.
-- **A "live PID that is not me" is the parent's**, `os.Getppid()`, never 1, whose start
-  time another user cannot read on linux.
+What it takes to get right holds in any language
+([a second process](./testing.md#a-second-process)). In Go, the peer that waits through
+another's recovery is a goroutine on a second handle, and the live process that is not the
+test is `os.Getppid()`.
