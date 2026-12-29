@@ -58,7 +58,7 @@ temporary file and renames through it; xos's own `WriteFile` writes in place, as
 `os.WriteFile` does, and replaces nothing. A consumer that
 replaces a file readers may hold open does it with `xos.Rename`, never with `os.Rename`. A
 file a peer *maps* is out of reach of either rename: it is rebuilt in place
-([boundaries](./boundaries-go.md#a-shared-mapping-is-extended-never-shrunk-and-rebuilt-in-place)).
+([boundaries](./boundaries.md#rebuilding-a-mapped-file)).
 
 An error built with `errors.Join` prints its causes on following lines, so a log filtered to
 one line shows the outer sentinel and never the cause. Read the lines after it.
