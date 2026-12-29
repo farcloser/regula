@@ -57,7 +57,10 @@ What it does with them:
   own configuration passes, what a job of GitHub Actions is, and what the manifest names
   (`pass-env`, `env`); `hermetic exec --explain -- true` lists each one and the layer that
   let it in. So `just` typed in a checkout is sealed, and so is every recipe: a recipe that
-  runs a program nobody declared fails on every machine alike, the author's included.
+  runs a program nobody declared fails on every machine alike, the author's included. A
+  tool a repository runs, its tests included, is therefore declared in that repository's
+  manifest, and a test for a tool that is optional probes for it first and skips by name:
+  what the host happens to have is not a dependency.
 - **`hermetic exec -- <command>`** runs one command sealed, by the committed files alone:
   no gate, no name on anyone's `PATH`. It is how a CI job runs the project's tools. A
   job's steps are the runner's: each has variables of its own (its inputs, the token it was

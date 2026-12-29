@@ -143,6 +143,12 @@ file instead, and its recipes install it under `.build/`; the Rust one is in
   *are* in the recipe's environment. `GO_CGO` is the shape: the recipes resolve
   `${CGO_ENABLED:-${GO_CGO:-0}}`, so the project declares its nature once, a single
   invocation can override either way, and unset still means pure Go.
+- **A conditional prefix goes through `env`.** The shell recognises `NAME=value` before it
+  expands anything: `HOME="$X" tool`, typed, is an assignment, and `${X:+HOME="$X"} tool` is
+  a command named `HOME=/…` that does not exist. `env ${X:+HOME="$X"} tool` takes the
+  assignment as an argument, after expansion, and with the variable unset runs the bare
+  command. A conditional prefix is proven by running the recipe both ways, the variable set
+  and unset: one that is never reached fails where nobody sees it.
 - **The output directory is `LIMEN_BUILD`, spelled once.** `main.just` exports it: the
   checkout's `.build`, absolute, with forward slashes on windows. Every shared recipe writes
   under it, and so does a project's: a root `.justfile` recipe uses `{{ LIMEN_BUILD }}` or
