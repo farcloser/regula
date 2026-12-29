@@ -74,7 +74,7 @@ at the operating-system level while a child it forked execs a program: a process
 substitution (`done < <(git ls-files …)`) or a command substitution (`scratch=$(mktemp -d
 …)`). What kills it was never identified, nor whether the empty read has the same
 cause. The record is
-[design/WINDOWS-ARM-EXIT-4.md](../design/WINDOWS-ARM-EXIT-4.md).
+[design/WINDOWS-ARM-EXIT-4.md](https://github.com/farcloser/limen/blob/main/design/WINDOWS-ARM-EXIT-4.md).
 
 **Workaround.** None that removes it. The shared recipes carry no process substitution, the
 shape of every early failure; command substitutions stay, since rewriting them all for one
@@ -1069,7 +1069,7 @@ any platform. The release lists its Linux and Windows archives and neither macOS
 uploaded. GitHub takes no asset on a published release, so both uploads were refused, and
 that release will never hold them.
 
-**Workaround.** limen's own [`renovate.json`](../renovate.json) leaves that one version out
+**Workaround.** limen's own [`renovate.json`](https://github.com/farcloser/limen/blob/main/renovate.json) leaves that one version out
 for `uutils/coreutils` (`allowedVersions`): the pin stays where it is, and the rest of the
 group moves.
 

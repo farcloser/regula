@@ -172,7 +172,7 @@ written permission of Farcloser.
 
 ## Canonical .editorconfig
 
-The baseline lives in one place: this repository's own [`.editorconfig`](../.editorconfig),
+The baseline lives in one place: this repository's own [`.editorconfig`](https://github.com/farcloser/limen/blob/main/.editorconfig),
 which `limen` embeds at build time and enforces. That file is the source of truth; the book
 carries the reasoning, not a copy.
 
@@ -203,7 +203,7 @@ negated pattern does not. The check names a missing pattern, and `limen fix` app
 missing ones in one marked block at the end, never touching the rest.
 
 Everything else in the file is the repository's own. When a repository has none, `limen
-fix`/`bootstrap` seeds this repository's own [`.gitignore`](../.gitignore), which `limen`
+fix`/`bootstrap` seeds this repository's own [`.gitignore`](https://github.com/farcloser/limen/blob/main/.gitignore), which `limen`
 embeds, as a starting point; editing the embedded file changes only future seeds. The
 required set is deliberately short: enforcing the whole canonical file imposed every
 language's patterns on every repository; enforcing nothing let a repository onboarded with
@@ -305,7 +305,7 @@ project name, the git upstream, the closest semver tag, the commit, the date of 
 commit.
 
 `limen` content-pins every `*.just` under `.limen/just/` against the baseline embedded in the
-binary; the source of truth is this repository's own [`.limen/just/`](../.limen/just). A repo
+binary; the source of truth is this repository's own [`.limen/just/`](https://github.com/farcloser/limen/tree/main/.limen/just). A repo
 whose shared modules differ from the baseline, or omit one, fails. A new shared module is a
 new `.limen/just/NAME.just` plus its `mod` line, and it is part of the enforced baseline from
 there.
@@ -528,7 +528,7 @@ Links die silently. `just do security links` checks every link in the repository
 configuration, **content-pinned** like the shared modules, so the checker behaves
 identically everywhere. The baseline carries only exclusions that apply to every repository,
 each documented in the file; the source of truth is this repository's own
-[`.limen/lychee.toml`](../.limen/lychee.toml), embedded as `rules.CanonicalLychee`. The rule
+[`.limen/lychee.toml`](https://github.com/farcloser/limen/blob/main/.limen/lychee.toml), embedded as `rules.CanonicalLychee`. The rule
 is unconditional: every repository has a README, so every repository has links. The lane is
 the security lane's, not lint's: a link's verdict is the web's and moves without a push, the
 shape the [security lane](./github.md#mainline-doctrine-pull-requests-always) exists for, so
@@ -603,4 +603,4 @@ links only what exists; the tag's own release page carries the comparison.
 
 `limen check [path]` verifies all of the above against a repository and exits non-zero on
 any failure. The same command in an editor, in pre-commit, in CI and in an agent's workflow.
-See [`../cmd/limen/`](../cmd/limen).
+See [`../cmd/limen/`](https://github.com/farcloser/limen/tree/main/cmd/limen).

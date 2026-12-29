@@ -63,7 +63,7 @@ the interface (`just do release`); this chapter is its rules and its lanes.
     `--certificate-identity-regexp` together with `--certificate-github-workflow-repository
     <owner>/<repo>` and `--certificate-github-workflow-ref refs/tags/<tag>`, and gh is given
     `--source-ref refs/tags/<tag>` beside the repository and the signer. The commands are
-    written out above `signs:` in [.release-go.yaml](../.release-go.yaml). An entry of a
+    written out above `signs:` in [.release-go.yaml](https://github.com/farcloser/limen/blob/main/.release-go.yaml). An entry of a
     hermetic manifest is held to the same, whatever signed: its evidence names the
     repository, the ref and the signing workflow, and hermetic holds every platform's file
     to it when it writes the lock, or writes none ([tooling.md](tooling.md)).

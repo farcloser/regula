@@ -625,7 +625,7 @@ organization meets each item is in
 One deliberate absence: **org rulesets**. The per-repository `limen:main` / `limen:tags`
 rulesets remain authoritative; migrating them to org-level rulesets comes with the
 scheduled drift audit (https://github.com/farcloser/limen/issues/507; the catalog is
-[`design/LIMEN-GITHUB.md`](../design/LIMEN-GITHUB.md)). Org reads need an owner-scoped
+[`design/LIMEN-GITHUB.md`](https://github.com/farcloser/limen/blob/main/design/LIMEN-GITHUB.md)). Org reads need an owner-scoped
 token: the governed fields are absent from anonymous responses, and absent classifies as
 `unverifiable`, never as passing.
 
@@ -652,7 +652,7 @@ write for the missing scope, says so, and stops.
 `just do lint github [args]` and `just do fix github [args]` — verifies all of the above
 against the live target and exits non-zero on any failure, advisory or unverifiable finding.
 The same command on a laptop and in CI. Settings drift *back* when humans click, so the end
-state (in the design plan) is a scheduled audit. See [`../cmd/limen/`](../cmd/limen).
+state (in the design plan) is a scheduled audit. See [`../cmd/limen/`](https://github.com/farcloser/limen/tree/main/cmd/limen).
 
 <a id="creating-a-repository"></a>
 ## Creating a repository

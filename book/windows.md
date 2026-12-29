@@ -185,7 +185,7 @@ emulated runner is not worth what it does to the scripts. So the failure is acce
   ([reading an exit code](#reading-an-exit-code) says why it means bash died).
 
 The record, with the mechanism, the calibration, the reproduction on a guest and the canary,
-is [design/WINDOWS-ARM-EXIT-4.md](../design/WINDOWS-ARM-EXIT-4.md). It lifts when Git for
+is [design/WINDOWS-ARM-EXIT-4.md](https://github.com/farcloser/limen/blob/main/design/WINDOWS-ARM-EXIT-4.md). It lifts when Git for
 Windows ships its MSYS2 runtime native on arm64.
 
 ## Reading an exit code

@@ -340,8 +340,8 @@ up so a coding agent can commit and push as its own identity
 
 ## Scaffolding a new project
 
-This repository's own files ([`.hermetic/hermetic.toml`](../.hermetic/hermetic.toml),
-[`.limen/hermetic.toml`](../.limen/hermetic.toml)) are the canonical reference.
+This repository's own files ([`.hermetic/hermetic.toml`](https://github.com/farcloser/limen/blob/main/.hermetic/hermetic.toml),
+[`.limen/hermetic.toml`](https://github.com/farcloser/limen/blob/main/.limen/hermetic.toml)) are the canonical reference.
 
 ```
 repo/
@@ -648,4 +648,4 @@ exists: what one lacks is named, and the owner's to add.
 
 Beyond that baseline, *which* extra tools and versions a project pins is engineering
 judgment: the tool enforces the invariants, the book carries the reasoning. The same command
-runs in pre-commit, in CI and in an agent's workflow. See [`../cmd/limen/`](../cmd/limen).
+runs in pre-commit, in CI and in an agent's workflow. See [`../cmd/limen/`](https://github.com/farcloser/limen/tree/main/cmd/limen).

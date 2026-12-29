@@ -23,5 +23,5 @@ stays conditional because the mechanism is what limen checks.
 
 **What it must be.** Content-pinned, like `.limen/.shellcheckrc`: the yamlfmt settings that
 keep formatting consistent across repos and match the editorconfig indentation. The source
-of truth is this repository's own [`.limen/.yamlfmt`](../.limen/.yamlfmt), embedded as
+of truth is this repository's own [`.limen/.yamlfmt`](https://github.com/farcloser/limen/blob/main/.limen/.yamlfmt), embedded as
 `rules.CanonicalYamlfmt`; extras fail the check, and `limen fix` overwrites drift.
