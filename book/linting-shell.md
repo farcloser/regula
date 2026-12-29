@@ -22,8 +22,8 @@ carries YAML.)
 
 **What it must be.** Content-pinned: `limen` requires it to equal the canonical baseline byte
 for byte — the directives that follow sourced files and opt into the high-value optional
-checks ShellCheck ships but does not run by default. The source of truth is this
-repository's own [`.limen/.shellcheckrc`](https://github.com/farcloser/limen/blob/main/.limen/.shellcheckrc), embedded as
+checks ShellCheck ships but does not run by default. The source of truth is
+limen's own [`.limen/.shellcheckrc`](https://github.com/farcloser/limen/blob/main/.limen/.shellcheckrc), embedded as
 `rules.CanonicalShellcheckrc`; extras fail the check, and `limen fix` overwrites drift.
 
 A project that needs an exception uses an inline `# shellcheck disable=SC####` directive,
