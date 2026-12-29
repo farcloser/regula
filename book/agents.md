@@ -55,7 +55,13 @@ branches in its own worktrees. The human's branches are the human's.
   never is.
 - **Green before the review.** The full `just lint` and `just test`, not one lane, in the
   worktree, before anyone reads the change: what CI runs on other platforms is what a single
-  lane on one machine misses.
+  lane on one machine misses. A change to documentation alone is the exception: prose
+  cannot fail a lane that does not read it, and the full run is time that buys nothing. The
+  agent runs the lanes that read what changed, the commits lane, the links lane, limen's own
+  and the YAML lane when a YAML file changed, and names them in its request for review.
+  Where a build embeds the file or a test reads it, that build and those tests read it too,
+  and are run; the rest of the full run still is not. A comment in a source file is code,
+  and gets the full run.
 - **Generated means regenerated.** A file a generator writes is changed by changing the
   generator and running it, never by editing the output to what the generator would
   produce. A hand approximation of a generator's rule wrote a message hadolint does not
