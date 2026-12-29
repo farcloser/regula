@@ -8,7 +8,7 @@ by hand, in one file, and its owner reviews upstream's new commits before every 
 
 ## Decided before the first change
 
-These are @apostasie's calls, made when the fork is created, because each one shapes the
+These are the human's calls, made when the fork is created, because each one shapes the
 work after it:
 
 - **Scope.** Fixes only, or improvements upstream does not have.
