@@ -29,7 +29,7 @@ This chapter holds for every language:
 - [Where the tests run](#where-the-tests-run) and [reporting](#reporting) are the practice.
 - [The details](#details) hold the mechanisms, for whoever builds one.
 
-The Go form, with the files, the lint and the lanes, is [testing — Go](./testing-go.md).
+The Go form, with the files, the lint and the lanes, is [testing in Go](./testing-go.md).
 The reviewer's side is [reviewing code](./review.md); a fork's baseline and differential
 checks are in [forks](./forks.md).
 
@@ -48,20 +48,13 @@ the contract down is where the bugs are found.
 The same reasoning decides who writes it. A tester who has read the implementation writes
 it down again as tests, bugs included, however the prompt is worded. So the contract's
 author, human or agent, works from the documented intent and the public surface alone:
-`go doc -all`, every `--help`, the design notes. For an agent that is a worktree holding
+the documentation of what is exported, every `--help`, the design notes. For an agent that is a worktree holding
 nothing else, started under a sandbox profile that denies reading the rest. The profile is
 the enforcement, and a session without one has only discipline: independence is structural
 or it is not there.
 
 > **Example.** Stating the contracts of one library's packages found seven bugs in a week,
-> each a rule the code did not meet once the rule was written:
-> [mycophonic/primordium#138](https://github.com/mycophonic/primordium/pull/138),
-> [#139](https://github.com/mycophonic/primordium/pull/139),
-> [#140](https://github.com/mycophonic/primordium/pull/140),
-> [#143](https://github.com/mycophonic/primordium/pull/143),
-> [#146](https://github.com/mycophonic/primordium/pull/146),
-> [#147](https://github.com/mycophonic/primordium/pull/147),
-> [#153](https://github.com/mycophonic/primordium/pull/153).
+> each a rule the code did not meet once the rule was written.
 
 ### A test is black-box, never bought with indirection
 
@@ -139,20 +132,17 @@ A percentage is not a contract. A gate on coverage pushes tests toward touching 
 rather than establishing properties, which is the opposite of what this chapter asks of a
 test. A dashboard is an account and its upkeep for a number nobody acts on.
 
-So coverage is measured, never managed. The lane prints the number. There is no fleet-wide
-minimum and no coverage dashboard, hosted or published; the only floor is one a project
-sets for itself ([where the tests run](#where-the-tests-run)).
+So coverage is measured, never managed. The lane prints the number. No minimum holds
+across repositories, and there is no coverage dashboard, hosted or published; the only
+floor is one a project sets for itself ([where the tests run](#where-the-tests-run)).
 
 A mutation score is held the same way: it pins what a suite catches, and never grades the
 suite ([when a test goes](#when-a-test-goes)).
 
-> **Example.** The coverage rule was decided once, after a fork's inherited coveralls step,
-> never registered, came out.
-
 ## What a package's tests establish
 
-The full pass, by default. Each item is done, or named as skipped with its reason; "done"
-with an unnamed gap is not done.
+The full pass, by default, in eight parts. Each part is done, or named as skipped with its
+reason; "done" with an unnamed gap is not done.
 
 ### 1. The contract, stated once
 
@@ -207,8 +197,11 @@ regression case.
   within a limit" is how a lock left held is caught, since nothing else observes it from
   outside.
 
-A test skips only for a capability the host lacks, never for a limit the host has, and says
-which.
+A test skips for one of two reasons, and says which:
+
+- **A capability the host lacks**, never a limit the host has.
+- **A window the test aimed at and missed**: a process meant to die inside a step that
+  finished first. A pass there would show nothing, and a failure would name no defect.
 
 > **Example.** A cross-process contract was tested with the test binary as the other
 > holder. Its 255-character key found a lock sidecar name too long for Windows
@@ -240,8 +233,7 @@ a wider type, and a tolerance is derived from the arithmetic, never picked.
 
 Over enough rounds that one unit a round would show.
 
-> **Example.** A page of slack hid 49 bytes per instance for weeks ([forks](./forks.md), the
-> pitfalls table).
+> **Example.** A page of slack hid 49 bytes per instance for weeks ([forks](./forks.md#pitfalls)).
 
 ### 8. Speed is guarded where the package exists for it
 
@@ -267,16 +259,17 @@ A buffer size or a pool is chosen by that measurement, never by reflex.
 
 A test leaves on evidence that nothing is lost with it.
 
-- **A suite is replaced under a mutation score.** Single-point mutants of the package (a
-  flipped comparison, a dropped negation, an off-by-one, a deleted statement, an error made
-  nil) are each run against both suites. The old suite goes when the new one catches every
-  mutant the old one did, and an example stays when it catches what a property cannot. The
-  score pins; it never grades.
+- **A suite is replaced under a mutation score.** Single-point mutants of the package,
+  each one small edit (a comparison flipped, a condition negated, a constant moved by one,
+  `break` and `continue` exchanged, a statement deleted, an error made nil), are run
+  against both suites. The old suite goes when the new one catches every mutant the old
+  one did, and an example stays when it catches what a property cannot.
 - **A survivor is read by where it sits.** In a log field, a message string or a branch arm
   that does what the other does, it is equivalent and left. In a comparison, a bound or an
   error path, it is a missing edge in the walk, added before the old suite goes.
 - **A test only the platform can fail goes.** A package that is a set of sentinels and no
-  logic needs no test file; the coverage gate is on the module, not the package.
+  logic needs no test file; a coverage floor, where a project sets one, is on the module,
+  not the package.
 
 How a score is measured, and when it is believed, is in
 [measuring a mutation score](#measuring-a-mutation-score).
@@ -308,31 +301,25 @@ The exceptions are the documented declined fixes
 | Unit, race, coverage | `just test`, the project's aggregate, on every CI leg | Fails the gate; coverage only under a floor the project set |
 | Fuzzing | CI's own job, on one leg; not in the aggregate | Fails the gate, like a failing test |
 | Benchmarks and profiles | `perf`, by hand, never in CI | None: reports that judge nothing |
-| The mutation score | By hand; no lane yet | None: its numbers go in the pull request |
+| The mutation score | By hand; it has no lane | None: its numbers go in the pull request |
 
 - **`just test` is the project's aggregate**, named in the root `.justfile`, and what CI runs
   on every leg ([the shared recipes](./recipes.md)). It names the unit, race and coverage
-  lanes, every project alike: a race detector nobody runs finds nothing, and a coverage gate
-  some repositories skip is not a gate.
-- **A generated input is declared as `_test-prepare`.** The race and fuzz lanes call the
-  shared recipes directly (`just do test go race`), not the aggregate. So a compile that
-  needs a generated input (an embedded build product, codegen) declares it as
-  `_test-prepare` in the root `.justfile`: every shared Go test recipe runs it first when it
-  exists, and a project without it is unchanged.
-- **The coverage lane prints the number.** A project that wants a floor sets its own
-  (`TEST_GO_COVER_MIN`, in its `.justfile`), and the shared CI lane has no gate beyond what
-  the project set ([a number is measured, never chased](#a-number-is-measured-never-chased)).
+  lanes, every project alike: a race detector nobody runs finds nothing, and a number
+  nobody prints is not known.
+- **The coverage lane prints the number.** A project that wants a floor sets its own, in
+  its `.justfile`, and the shared CI lane has no gate beyond what the project set
+  ([a number is measured, never chased](#a-number-is-measured-never-chased)).
 - **Fuzzing is CI's own job**, with the corpus cached between runs, feeding the gate like a
-  failing test ([github](./github.md#fuzz)). A run is bounded in memory as it is in time:
-  the lane counts its workers and runs under a guard that ends any process of the run past a
-  limit ([the bounds on a fuzz run](#the-bounds-on-a-fuzz-run)).
+  failing test ([github](./github.md#fuzz)). A run is bounded in memory as it is in time
+  ([the bounds on a fuzz run](#the-bounds-on-a-fuzz-run)).
 - **The race detector runs on the host's C toolchain**, by a named exception: a diagnostic
   is never shipped, so a compiler difference there changes what a test finds, never what a
   consumer runs.
 
 ## Reporting
 
-A test pass is reported as the eight items of
+A test pass is reported as the eight parts of
 [what a package's tests establish](#what-a-packages-tests-establish): each with its evidence
 (the file, the lane, the score, the command that ran) or skipped with its reason. On a pull
 request that is the 🧪 section
@@ -345,10 +332,12 @@ built.
 
 ### The model of a stateful package
 
-For a small stateful package, the model a sequence of calls is held to is plain Go.
+For a small stateful package, the model a sequence of calls is held to is plain code, in
+the package's own language.
 
 A subsystem with concurrency, partial failure or time in its state may hold its model as an
-executable specification; the toolchain pins one specification language. Then:
+executable specification. One specification language is used, Quint, and its tool is pinned
+like any other. Then:
 
 - the specification's simulator generates the sequences, and its state is the oracle;
 - a driver maps each action to a call on the public surface and compares, nothing more;
@@ -380,32 +369,46 @@ What works:
 
 ### The bounds on a fuzz run
 
-A fuzz run is bounded in memory as it is in time. The fuzzer starts a worker process a core
+A fuzz run is bounded in memory as it is in time. A fuzzer starts a worker process a core
 and bounds none of them, and a target allocates what its input tells it to: a run left to
 itself takes the machine's memory, and several at once all of it, long before a deadline
 fires. So the lane counts its workers and runs under a guard that ends any process of the
 run past a limit, the coordinator as well as a worker.
 
 - **The guard asks a process to quit before it kills it.** A worker that exits leaves its
-  input behind as a finding, with its goroutines' stacks; the fuzzer keeps nothing of a
-  worker that was killed. The stacks say what was allocating, unless that goroutine was
-  running on another thread than the one that took the signal, for which Go prints "stack
-  unavailable".
-- **A run whose output goes to a file writes to a pipe, and the guard to the file.** Go
-  writes a traceback a few bytes at a time, and to a file on a busy disk that outlasts,
-  many times over, the moment a process is given to answer.
+  input behind as a finding, with a trace of what was allocating; nothing is kept of a
+  worker that was killed.
 - **The limit is what a process settles under**, not a ceiling on its last burst: the guard
   reads the processes on each tick.
 - **The limit is a process's**, so a run's ceiling is the limit times the workers and the
   coordinator.
 - **Where a platform gives the guard nothing to read, nothing is fuzzed there.**
-- **A lane that plants defects** and runs the suite on each is held to the same two bounds.
+- **A run that plants defects** and runs the suite on each is held to the same two bounds.
 
-The Go lane's settings are in [testing — Go](./testing-go.md#the-lanes).
+The Go lane's settings, and what Go's runtime does under the guard, are in
+[testing in Go](./testing-go.md#the-lanes).
+
+### A second process
+
+A contract across processes, and a crash, are tested with a process the test starts and
+owns. What it takes to get right:
+
+- **The parent waits on something observable, inside a bound** ([flakes](#flakes)): a
+  readiness line on the child's output or a file's existence, never a sleep.
+- **A dying holder is killed at the moment the contract is about.** When the kill landed too
+  late to show what the test is for, the test skips and says so
+  ([the test runs where the contract holds](#4-the-test-runs-where-the-contract-holds)).
+- **A handle is closed only after the operation on it returned.** Closing a mapped file
+  under a reader that spins on it unmaps the word it spins on.
+- **A peer that must wait through another's recovery waits on a second handle,
+  concurrently**, and is checked after the main assertions. A lock protocol tested from one
+  handle never exercises the waiter.
+- **The live process that is not the test is the test's parent**, never process 1
+  ([reading a holder's start time](./boundaries.md#reading-a-holders-start-time)).
 
 ### Measuring a mutation score
 
-The score has no lane yet. It is run by hand with a single-point mutant harness, before and
+The score has no lane. It is run by hand with a single-point mutant harness, before and
 after, and its numbers go in the pull request.
 
 - **A score belongs to a commit.** It is written with the commit it was measured on, and is
