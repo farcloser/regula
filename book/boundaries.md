@@ -13,7 +13,8 @@ language; the Go form is [boundaries-go](./boundaries-go.md).
   and a path that is only read is not checked at all.
 - **A size that comes from input is bounded before anything is allocated from it**, against
   a named limit with its own error, and a test runs at the limit. An unbounded size is a
-  crash the input chooses.
+  crash the input chooses: a WebP header misread by a library once asked for hundreds of
+  millions of points a side.
 - **A precondition the program must meet at startup panics when missed.** A package whose
   every call needs something set first fails at the first call made without it, naming what
   is missing; it never degrades to a default that looks like it works.

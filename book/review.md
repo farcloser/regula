@@ -77,7 +77,7 @@ review says so before the tag.
   throwaway probe under `_scratch/` before it is fixed; a package that mirrors another
   compared with it, call for call.
 - **Comments.** Each names a trap, not a story; a doc comment states the contract
-  ([principles](./principles.md)).
+  ([writing](./writing.md#a-comment-names-a-trap-not-a-story)).
 - **Tests.** The full pass of [what a package's tests establish](./testing.md#what-a-packages-tests-establish).
 - **Performance.** Where the package exists for speed, a benchmark kept as a guard and the
   hot path read for the regression a green suite does not show; and the last release

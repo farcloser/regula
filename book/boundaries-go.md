@@ -36,7 +36,7 @@ A package whose every call needs something set first — an application name bef
 directory, a configuration before any client — panics at the first call made without
 it, naming what is missing. It does not degrade: no empty-string default, no zero value
 standing for "unset" that the code then builds a path or a connection on. This is
-[a type admits only its valid values](./principles.md) at the one place
+[a type admits only its valid values](./boundaries.md) at the one place
 a type cannot reach, the order of calls at startup; the check is a run of the test
 binary in a process of its own, where that call comes first, and the same shape checks
 a value the setter refuses. The trap: the degraded path looks like it works, and nobody
