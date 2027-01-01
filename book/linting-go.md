@@ -1,7 +1,126 @@
-# Linting — Go
+# Linting in Go
 
-The Go form of [linting](./linting.md): golangci-lint on a rendered baseline, NilAway,
-go-licenses and `go vet`'s two blind spots, each a lane of `just do lint go`.
+The Go form of [linting](./linting.md). golangci-lint runs on limen's baseline merged with
+the project's overlay. NilAway, go-licenses and two `go vet` analyzers that golangci-lint
+cannot run are lanes of their own. All of it is `just do lint go`.
+
+## Silencing a finding
+
+A finding is silenced by its **rule**, never by its **linter**. `//nolint:<linter>` is
+golangci-lint's idiom. For a linter that is a bag of independent rules, revive, gosec,
+staticcheck, it switches the whole bag off for that line: the rule the author meant, and
+every rule the line grows into later.
+
+| Linter | The form | Banned |
+|---|---|---|
+| revive | `//revive:disable-next-line:<rule>`, or a `//revive:disable:<rule>` … `//revive:enable:<rule>` block around a region | `//nolint:revive` |
+| gosec | `// #nosec G### -- reason`, on the line itself or the line above | a bare `#nosec`, `//nolint:gosec` |
+| staticcheck | `//nolint:staticcheck // ST1003: reason`, the reason naming the check | the same with no check named |
+| A single-purpose linter (wrapcheck, noctx, gochecknoglobals, …) | `//nolint:<linter> // reason` | a bare `//nolint`, `//nolint:all` |
+
+What is behind each row:
+
+- **revive.** Its own directives are invisible to nolintlint, and stable. `//nolint:revive`
+  is not: across the per-platform legs it comes and goes, and the suppression then fails as
+  "unused".
+- **gosec.** It does not look inside a `//nolint:` comment. A line that needs both gets two
+  comment lines, the `#nosec` first and the `//nolint:<other>` second.
+- **staticcheck.** golangci-lint ignores staticcheck's own `//lint:ignore`, so
+  `//nolint:staticcheck` is the only form that works. Naming the check in the reason keeps
+  the suppression a record of one rule.
+
+`just do lint go` enforces the table after golangci-lint has run. nolintlint polices the
+shape of a directive, not which linter it names, so the recipe searches every Go file in
+the working tree, untracked ones included, for each banned form, and fails with the fix
+spelled out.
+
+### A `#nosec G115` says where the bound is
+
+G115, an integer conversion that can overflow, is the common case. Its reason has a shape:
+the bound, and where it was established. Never "safe" or "fits".
+
+> **Example.** "readInfo bounded the nid through checkNid". "phys was checked against
+> MaxInt64 >> BlkSizeBits just above". "the filter count is checked to be one to four".
+
+Where nothing bounds the value, the finding is a bug. The answer is the check that refuses
+the value with the module's sentinel, and the silence then names that check.
+
+G115 is never answered by a file-level or a module-level exclusion, however many findings
+there are. Each one is a place where an untrusted number meets a fixed width, which is
+where a format reader breaks.
+
+> **Example.** erofs answered 91 findings one by one. Answering them found four real
+> truncations in a reader that had been fuzzed.
+
+### Dead silences
+
+- A silence for a linter that runs, and silences nothing: nolintlint reports it.
+- A silence for a disabled linter, for a disabled revive rule, or a `#nosec` in a test
+  file, where the baseline exempts gosec: `just do lint go` reports it.
+
+One warning is not a verdict. golangci-lint's "Skipped 0 issues by rules", for an exclusion
+that names a **formatter** (gci, gofumpt, golines, goimports on a generated file), says
+only that the lint pass found nothing there: formatters report through the separate format
+pass. The exclusion is live when removing it makes `just do lint go` rewrite the file. Test
+by removal before calling one dead.
+
+## Fixing a shadowed error
+
+govet's `shadow` reports an inner declaration that hides an outer variable which is read
+again. In practice that is almost always an `err`. The fix keeps the `if` and assigns
+instead of declaring, so the function's own `err` carries the value:
+
+```go
+if err = f(); err != nil {           // was: if err := f(); err != nil {
+if _, err = w.Write(b); err != nil { // was: if _, err := w.Write(b); err != nil {
+```
+
+One variable for one value, and the smallest diff:
+
+- **No new names.** `closeErr`, `parseErr`, `err2`, one per site, fill a function with
+  near-identical names for one value, and the reader has to check which one each test
+  reads.
+- **No split** into `err = f()` and a separate `if err != nil {`. It doubles the diff, and
+  wsl_v5 then wants blank lines around the pair.
+- **When the `if` also declares a new value** (`if ok, err := …`), that value is declared
+  on the line above, and the assignment stays.
+- **A new name only where writing the outer variable would itself be a bug**, typically a
+  goroutine that must not write the enclosing `err`. Then one plain name, and the reason in
+  the commit message.
+
+gocritic's `sloppyReassign` reports exactly the assigning form, which is why it is off in
+the baseline: the two cannot both pass.
+
+## What golangci-lint cannot see
+
+golangci-lint's `govet` runs the same analyzers as `go vet`, with one gap: its package
+loader never hands an analyzer the package's non-Go files. Two analyzers work on exactly
+those, and so report nothing through golangci-lint, whatever the configuration says:
+
+- `asmdecl` checks an assembly function's frame and argument offsets against the Go
+  declaration it implements;
+- `buildtag` checks `//go:build` constraints in non-Go files.
+
+`go test` runs a fixed subset of vet that leaves both out, so nothing else in a pipeline
+observes them either.
+
+> **Example.** A hash library's generated amd64 assembly failed `go vet` on every amd64
+> build, while the lint stayed green on the amd64 legs of CI.
+
+`just do lint go vet` closes the gap. It runs `go vet -asmdecl -buildtag`, those two
+analyzers and no others, over every supported GOOS and GOARCH pair.
+
+- **Why only those two.** `go vet` honours neither the rendered lint configuration nor
+  `//nolint`. An analyzer that overlaps with golangci-lint's `govet` would report again a
+  finding the project silenced on purpose, and force the exception to be written twice, in
+  two syntaxes. Restricted to what golangci-lint cannot run, the step can never contradict
+  a project's lint configuration.
+- **Why every platform.** An assembly file is selected by its suffix, `_amd64.s`, so on an
+  arm64 host it is not in the package at all. Every Go analysis step walks the whole
+  GOOS and GOARCH matrix for that reason ([recipes](./recipes.md)).
+
+A finding from it is answered by fixing the assembly or the constraint, or by generating
+the file again.
 
 ## One lint baseline, per-project carve-outs: `.lint-go.yaml`
 
@@ -29,7 +148,7 @@ rendered at lint time:
   |---|---|
   | `golangci.linters.disable`, `…enable` | moves the linter between the two sets (the baseline runs `default: all`, so this is golangci's own meaning too); a linter already where it is going is a note, not a carve-out |
   | `golangci.formatters.enable` | adds a formatter (golangci's schema has no `formatters.disable`) |
-  | `golangci.linters.exclusions.paths`, `…rules`, `…presets`; `golangci.formatters.exclusions.paths` | append; nothing in the baseline's exclusions can be removed — if a project needs that, the baseline is wrong and it is a limen change. The baseline excludes nothing in tests: what a project tolerates in `_test.go` is its own, and the seed shows the reviewed rule to tailor from |
+  | `golangci.linters.exclusions.paths`, `…rules`, `…presets`; `golangci.formatters.exclusions.paths` | append; nothing in the baseline's exclusions can be removed — if a project needs that, the baseline is wrong and it is a limen change. In `_test.go` the baseline exempts five linters (gocognit, goconst, gosec, varnamelen, wrapcheck); anything else a project tolerates in its tests is its own |
   | `golangci.linters.settings.<linter>`, `golangci.formatters.settings.<formatter>` | merge key by key: a scalar overrides, a mapping recurses, a list appends (a value the baseline already lists is a note); in a list of named mappings — revive's rules — a name the baseline has overrides that entry's keys, so a project changes one rule's arguments without restating the list, and a new name appends |
   | `golangci.formatters.settings.gci.sections` | inserted just before the baseline's `localmodule` section rather than appended after it, in the overlay's order: the baseline groups imports as standard, third party, the project's own organization (`prefix(${MODULE_PREFIX})`, derived from `go.mod`), then the module itself, so a project whose siblings live under another organization adds `prefix(<that organization>)` and those imports group beside its own instead of among third parties |
   | `licenses.allowed` | replaces the allowed list |
@@ -114,106 +233,3 @@ pure-Go tool beside limen itself that a repository takes prebuilt rather than co
 pinned toolchain ([tooling](./tooling.md)): the release workflow builds both with the same
 pinned toolchain in the same job, so the provenance argument for source builds does not apply,
 and the driver loads no Go source, so the correctness argument does not either.
-
-## Dead formatter exclusions
-
-One warning is not a verdict: golangci-lint's "Skipped 0 issues by rules" for a
-*formatter* exclusion (gci, gofumpt, golines, goimports on a generated file) says only
-that the lint pass found nothing there, since formatters report through the separate
-format pass. The exclusion is live when removing it makes `just do lint go` rewrite the
-file. Test by removal before calling one dead (seen on go-graphviz's `bind.go` and
-`nori.pb.go`).
-
-A dead silence is reported by nolintlint for a linter that runs, and by `just do lint go`
-for a disabled linter, a disabled revive rule, and a `#nosec` in a test file, which gosec
-does not judge.
-
-## Silencing a finding
-
-A finding is silenced by its **rule**, never by its **linter**. `//nolint:<linter>` is
-golangci-lint's idiom, and for a linter that is a bag of independent rules — revive, gosec,
-staticcheck — it switches the whole bag off for that line: the rule the author meant, and
-every rule the line grows into later. The rule-level directive keeps the rest of the bag
-armed, and it is *checked*: a directive naming the wrong rule still fails, so the
-suppression stays an honest record of one accepted finding.
-
-The forms, per linter:
-
-- **revive**: `//revive:disable-next-line:<rule>`, or a `//revive:disable:<rule>` …
-  `//revive:enable:<rule>` block around a region. `//nolint:revive` is banned outright — it
-  also proved environment-nondeterministic across the per-platform legs, where the
-  suppression then flakes as "unused"; revive's own directives are invisible to
-  nolintlint and stable.
-- **gosec**: `// #nosec G### -- reason`, gosec's own directive, which golangci-lint honors
-  on the line itself or on the line above. gosec does not look inside a `//nolint:`
-  comment, so a line that needs both gets two comment lines: the `#nosec` first, the
-  `//nolint:<other>` second. A bare `#nosec` silences every rule and is banned, as is
-  `//nolint:gosec`.
-- **staticcheck**: golangci-lint ignores staticcheck's own `//lint:ignore` directive, so
-  `//nolint:staticcheck` is the only form that works — and the reason must then name the
-  check (`//nolint:staticcheck // ST1003: …`), so the suppression still records one rule
-  and the ids are already in place for the day the selective form is honored.
-- **single-purpose linters** (wrapcheck, noctx, gochecknoglobals, …): `//nolint:<linter>
-  // reason` is already rule-level. Bare `//nolint` and `//nolint:all` are banned.
-
-A `#nosec G115` is the common case, and its reason is held to a shape: the bound, and
-where it was established ("readInfo bounded the nid through checkNid", "phys was checked
-against MaxInt64 >> BlkSizeBits just above", "the filter count is checked to be one to
-four"), never "safe" or "fits". Where nothing bounds the value, the finding is a bug and
-the answer is the check that refuses it with the module's sentinel (erofs `mkfs_stat.go`
-refuses a device number a 32-bit field would truncate; xz `format.go` rejects a size that
-wraps negative as corrupt), and the silence names that check. Never a file-level or
-module-level exclusion, however many findings: erofs answers 91 one by one, and answering
-them found four real truncations in a reader that had been fuzzed
-(https://github.com/forkcloser/go-erofs/pull/95, https://github.com/forkcloser/go-erofs/pull/96).
-Each finding is a place where an untrusted number meets a fixed width, which is where a
-format reader breaks.
-
-`just do lint go` enforces this after golangci-lint runs: nolintlint polices the *shape*
-of a directive, not which linter it names, so the recipe greps every Go file in the working
-tree, untracked ones included, for every banned form and fails with the fix spelled out.
-
-## Fixing a shadowed error
-
-govet's `shadow` reports an inner declaration hiding an outer variable that is read again,
-and in practice that is almost always an `err`. The fix keeps the `if` and assigns instead
-of declaring, so the function's own `err` carries the value:
-
-```go
-if err = f(); err != nil {           // was: if err := f(); err != nil {
-if _, err = w.Write(b); err != nil { // was: if _, err := w.Write(b); err != nil {
-```
-
-Reuse the variable; do not invent new ones. A fix that renames (`closeErr`, `parseErr`,
-`err2`, one per site) fills a function with near-identical names for one value, so the
-reader has to check which one each check reads. Not a split into `err = f()` and a separate
-`if err != nil {` either: that doubles the diff, and wsl_v5 then wants blank lines around the
-pair. When the `if` also declares a new value (`if ok, err := …`), declare that value on the
-line above and keep the assignment. A new name only where writing the outer variable would
-itself be a bug, typically a goroutine that must not write the enclosing `err`: then one
-plain name, and the reason in the commit message. gocritic's `sloppyReassign` reports
-exactly the assigning form, which is why it is off in the baseline: the two cannot both
-pass.
-
-## What golangci-lint cannot see
-
-golangci-lint's `govet` runs the same analyzers as `go vet`, with one structural gap: its
-package loader never hands an analyzer the package's *non-Go* files. Two analyzers work on
-exactly those — `asmdecl`, which checks an assembly function's frame and argument offsets
-against the Go declaration it implements, and `buildtag`, which checks `//go:build`
-constraints in non-Go files — so through golangci-lint they report nothing, whatever the
-configuration says. A hash library's generated amd64 assembly failed `go vet` on every
-amd64 build while `just do lint go` stayed green on the amd64 CI legs; nothing in the
-pipeline could observe it, because `go test` runs a fixed vet subset that excludes both.
-
-`just do lint go vet` closes the gap by running `go vet -asmdecl -buildtag` — those two
-analyzers and **no others** — over every supported GOOS/GOARCH pair. The scoping is the
-point: `go vet` honours neither the rendered lint configuration nor `//nolint`, so any analyzer that
-overlaps with golangci-lint's `govet` would re-report a finding the project deliberately
-silenced and force the exception to be written twice, in two syntaxes. Restricted to the
-analyzers golangci-lint physically cannot run, the step can never contradict a project's
-lint configuration, and a finding from it is silenced the same way as any other: by
-fixing the assembly or the constraint, or by regenerating it. The platform loop matters as
-much as the analyzer: assembly files are selected by their `_amd64.s` suffix, so on an
-arm64 host the file is not in the package at all; every Go analysis step iterates the full
-GOOS/GOARCH matrix for that reason (see [recipes](./recipes.md)).
