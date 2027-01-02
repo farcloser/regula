@@ -604,6 +604,48 @@ the binary (a required-ISA check), not from SDE's instruction mix.
 **Lifts when** an SDE or Pin release preserves AVX-512 state across signals for natively
 executed code, or Go stops preempting with signals on amd64. Not reported.
 
+### Apple's `mktemp` ignores `TMPDIR`
+
+**Symptom.** In a session, `mktemp -d` and `mktemp -d -t <prefix>` fail: `mktemp: mkdtemp
+failed on /var/folders/…/T/tmp.…: Operation not permitted`. A cgo build through
+`/usr/bin/clang` dies before its first line of C.
+
+**Cause.** Given no template, Apple's `mktemp` creates under the per-user temporary
+directory (`getconf DARWIN_USER_TEMP_DIR`, under `/var/folders`), whatever `TMPDIR` says.
+`/usr/bin/clang` is a shim that runs `xcrun`, whose cache lives beside that directory.
+Both directories are the human's and are not writable to a session
+([the bot's sandbox](./identity.md#the-bots-sandbox)).
+
+**Workaround.** A template under `$TMPDIR`: `mktemp -d "$TMPDIR/x.XXXXXX"`. For cgo, the
+shared recipes export `CC`, `CXX` and `SDKROOT` from the developer directory
+`xcode-select -p` names, which takes `xcrun` out of the build (limen,
+`.limen/just/main.just`).
+
+**Lifts when** Apple's `mktemp` honours `TMPDIR`: the templates may then go, and the three
+exports when `clang` no longer needs `xcrun`'s cache. Not reported.
+
+### macOS deletes what nothing touched for three days in `/tmp`
+
+**Symptom.** A clone kept in a session's `$TMPDIR` shows tracked files as deleted, some
+days after it was made: every one a file nothing had touched since. Later still,
+`git status` there reports `error: invalid object 100644 … for '<file>'`, and
+`git checkout -- .` restores nothing.
+
+**Cause.** A session's `$TMPDIR` is a directory under `/tmp`. macOS's `tmp_cleaner` runs
+there every day at midnight (`/System/Library/LaunchDaemons/com.apple.tmp_cleaner.plist`)
+and removes every file whose access, modification and change times are all more than three
+days old. It does not stop at the working tree: loose objects under `.git/objects` go the
+same night, and the clone is then corrupt, with nothing left to restore from.
+
+**Workaround.** A clone in `$TMPDIR` is good for the day it is made. One older than three
+days is thrown away and cloned afresh, never repaired. Nothing in one is ever staged with
+`commit -a` or `add -A`, which would record the deletions as a change. Work that lasts is
+a worktree of a clone under the session's root.
+
+**Lifts when** a session can clone under its own root
+([the fixed list of paths](#claude-codes-sandbox-never-lets-a-fixed-list-of-paths-be-written)),
+and nothing is cloned into `$TMPDIR` any more. Not reported.
+
 ## Link checking
 
 ### lychee retries 429 only, never a 5xx or a failed connection
@@ -809,35 +851,93 @@ mach services are configurable (`sandbox.network.allowMachLookup`).
 tests, the human types `just kernel`, `just guest-test` or `ossein run` in a terminal. No
 exclusion takes these commands out of the sandbox: one that resolves into content a session
 can write (a recipe, a built binary, a tool in the sessions' root) is an escape, not a
-permission ([identity and keys](./identity.md)).
+permission ([what runs outside the sandbox](./identity.md#what-runs-outside-the-sandbox)).
 
 **Lifts when** the sandbox runtime allows reading `kern.hv_support` and `kern.hv_vmm_present`
 (both disclose one bit about the hardware) or exposes a configurable sysctl allowlist beside
 `allowMachLookup`. Reported to Anthropic by email.
 
-### Claude Code's sandbox refuses `git clone` inside a session's root
+### Claude Code's sandbox never lets a fixed list of paths be written
 
-**Symptom.** `git clone <url> <dir>` run from a session, with `<dir>` under the session's
-working directory, dies at once: `fatal: cannot copy
-'…/git-core/templates/hooks/commit-msg.sample' to '<dir>/.git/hooks/commit-msg.sample':
-Operation not permitted`. The same clone under `$TMPDIR` succeeds.
+**Symptom.** Under a session's working directory, at any depth:
 
-**Cause.** The sandbox runtime protects `.git/hooks` and `**/.git/hooks/**` beneath the
-working directory for every command, with no switch
-([src/sandbox/macos-sandbox-utils.ts](https://github.com/anthropic-experimental/sandbox-runtime/blob/24eb39e94a6de386e83d126c52317d8e0fa49522/src/sandbox/macos-sandbox-utils.ts#L122)).
-`git init`, which `clone` runs first, copies the template hook samples into the new
-repository's `.git/hooks`, and the first copy is refused. The protection is right for an
-existing repository; a repository being created has no hooks anyone will run. An empty
-`--template` directory gets past the hooks and dies one step later: `.git/config` beneath
-the working directory is protected under the same list unless `allowGitConfig` is set
-([L126](https://github.com/anthropic-experimental/sandbox-runtime/blob/24eb39e94a6de386e83d126c52317d8e0fa49522/src/sandbox/macos-sandbox-utils.ts#L126)),
-and `git init` cannot write `core.repositoryformatversion`.
+- `git clone <url> <dir>` dies at once: `fatal: cannot copy
+  '…/git-core/templates/hooks/commit-msg.sample' to '<dir>/.git/hooks/commit-msg.sample':
+  Operation not permitted`. The same clone under `$TMPDIR` succeeds.
+- `git push -u`, `git remote add` and `git config` say `could not lock config file …:
+  Operation not permitted`, and a push adds "unable to write upstream branch
+  configuration". The push itself succeeds: the branch is pushed and not tracked, and
+  nothing else is wrong.
+- `git worktree add` of a repository that tracks one of the paths fails at checkout,
+  `unable to create file … Operation not permitted`, then `Could not reset index file`. A
+  repository with submodules fails the same way on `.gitmodules`.
+- `git submodule update`, and a `git clone` into a submodule's path, fail.
+- A build that unpacks an archive carrying `.vscode/settings.json` fails at that file.
 
-**Workaround.** Clone under `$TMPDIR`, which is outside the root and unprotected, or use a git
-worktree for a second checkout of a repository already present.
+**Cause.** The sandbox runtime adds a deny it calls mandatory to every write profile it
+builds ([`macGetMandatoryDenyEntries`](https://github.com/anthropic-experimental/sandbox-runtime/blob/24eb39e94a6de386e83d126c52317d8e0fa49522/src/sandbox/macos-sandbox-utils.ts#L100)):
 
-**Lifts when** the runtime lets `git init` create `.git/hooks` with the `*.sample` files, or
-distinguishes a new repository from an existing one. Reported to Anthropic by email.
+- the files `.gitconfig`, `.gitmodules`, `.bashrc`, `.bash_profile`, `.zshrc`, `.zprofile`,
+  `.profile`, `.ripgreprc` and `.mcp.json`
+  ([`DANGEROUS_FILES`](https://github.com/anthropic-experimental/sandbox-runtime/blob/24eb39e94a6de386e83d126c52317d8e0fa49522/src/sandbox/sandbox-utils.ts#L13));
+- the directories `.vscode`, `.idea`, `.claude/commands` and `.claude/agents`;
+- `.git/hooks`, and `.git/config` unless the harness's `allowGitConfig` setting is on
+  ([L126](https://github.com/anthropic-experimental/sandbox-runtime/blob/24eb39e94a6de386e83d126c52317d8e0fa49522/src/sandbox/macos-sandbox-utils.ts#L126)).
+
+Each is denied as a literal under the working directory and as a pattern at any depth
+beneath it. No entry in the write configuration lifts them. `git init`, which `clone` runs
+first, copies the template hook samples into `.git/hooks`, and the first copy is refused;
+an empty `--template` directory gets past the hooks and dies one step later, on
+`.git/config`. The protection is right for a repository that exists. One being created has
+no hooks anyone will run.
+
+**Workaround.** By symptom:
+
+- **A clone** goes under `$TMPDIR`, which is outside the root, and lives a day
+  ([below](#macos-deletes-what-nothing-touched-for-three-days-in-tmp)). A second checkout
+  of a repository already present is a git worktree.
+- **A branch that is not tracked** needs nothing: the sessions' git configuration turns
+  `push.autosetupremote` off, and a branch is pushed by name.
+- **A repository that tracks one of the paths** is checked out as a sparse worktree that
+  leaves them out.
+- **A submodule's content** is out of reach, and a sparse worktree does not help. A fixture
+  that lives in a submodule is fetched as GitHub's codeload tarball of the pinned commit.
+  `git ls-tree HEAD <path>` gives the gitlink's sha without touching `.gitmodules`, and the
+  folder the tests need is extracted by naming it as a member, `<repository>-<sha>/<folder>`:
+  the toolset's tar takes a member path, and no wildcard and no `--include`. CI checks
+  submodules out itself, outside any sandbox.
+
+None of this is a reason to keep a submodule or a tracked dotfile out of a repository
+([identity and keys](./identity.md#breakage-is-reported-not-routed-around)).
+
+**Lifts when** the runtime makes the list a setting, or tells a repository being created
+from one that exists. The clone was reported to Anthropic by email.
+
+### Claude Code's sandbox refuses `git worktree remove`
+
+**Symptom.** From a session, `git worktree remove <path>` deletes the checkout, then fails
+with `failed to delete '.git/worktrees/<name>': Operation not permitted`. What is left is a
+worktree git still lists, with every tracked file gone: `git status` there shows each as
+` D`. It looks like [the sweep of `/tmp`](#macos-deletes-what-nothing-touched-for-three-days-in-tmp)
+and is not: the branch and its commits are intact. `git worktree prune` fails the same way.
+
+**Cause.** Two of the sandbox's protected paths: `commondir` in the worktree's record
+under the repository's `.git/worktrees`, and the worktree's own `.claude` entries. Every
+write to a protected path is denied, a delete included, and no `allowWrite` lifts it; the
+only override turns the whole filesystem sandbox off
+([Protected paths](https://code.claude.com/docs/en/sandboxing)). git deletes what it
+reaches, fails at the first, goes on to the record and fails again, and leaves both
+partial.
+
+**Workaround.** `farclauder worktree remove <absolute path>`, the installer's script, run
+outside the sandbox as the whole command and by its own absolute path
+([what runs outside the sandbox](./identity.md#what-runs-outside-the-sandbox)). It removes
+the checkout and the record in one call, as `git worktree remove --force` would, and
+refuses a locked worktree. Whether the worktree holds work in progress is the session's to
+check first ([after the merge](./agents.md#after-the-merge)).
+
+**Lifts when** `git worktree remove` finishes from inside a session; the script's
+`worktree remove` and its exclusion go then. Not reported.
 
 ### Claude Code's auto-mode classifier judges a command by the denial before it
 
@@ -863,7 +963,7 @@ session kept refusing a command under a rule that matched it, and why is not kno
   judgment reads. What clears such a session, a mode toggle or a restart, is unverified.
 
 An allow rule for a routine command the classifier keeps refusing is the human's to add
-([identity and keys](./identity.md)).
+([changing the rig](./identity.md#changing-the-rig)).
 
 **Lifts when** the classifier judges a command on what it does, not on the preceding
 denial. Reported to Anthropic by email.
