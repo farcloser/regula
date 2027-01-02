@@ -34,6 +34,9 @@ the message, `Unwrap()` returns the sentinel, and a one-line constructor builds 
 (`corruptf` in xz). Both forms match with `errors.Is`, and neither needs the caller to
 parse.
 
+An error built with `errors.Join` prints its causes on the lines that follow. A log filtered
+to one line shows the outer sentinel and never the cause: read the lines after it.
+
 ## A transport error
 
 An error from the `io.Reader` or `io.ReaderAt` underneath the module is returned wrapped or
