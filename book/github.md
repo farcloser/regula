@@ -691,7 +691,7 @@ two repositories created in one day.
    because the content is the next step's pull request: a bootstrap pushed straight to
    `main` would be the one change in the repository's history nobody reviewed. This is the
    one push the bot ever makes to `main` ([coding agents as
-   contributors](./agents.md#the-workflow)): until `main` exists there is nothing to open a
+   contributors](./agents.md#the-humans-branches-are-the-humans)): until `main` exists there is nothing to open a
    pull request against. Before the fixer deferred `limen:main`, a ruleset created on the
    empty repository refused this very push as a pull request into a `main` that did not
    exist; only the bypass actor could create `main`.
